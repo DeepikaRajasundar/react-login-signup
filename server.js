@@ -4,19 +4,16 @@ const mongoose = require("mongoose");
 
 const app = express();
 app.use(express.json());
-app.use(express.urlencoded());
+app.use(express.urlencoded({ extended: true })); // better practice
 app.use(cors());
 
-mongoose.connect(
-  "mongodb://localhost:27017/testdb",
-  {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  },
-  () => {
-    console.log("DB connected");
-  }
-);
+// ✅ Updated Mongoose connection (Promise-based)
+mongoose.connect("mongodb://localhost:27017/testdb", {
+  useNewUrlParser: true,
+  useUnifiedTopology: true,
+})
+.then(() => console.log("✅ DB connected"))
+.catch((err) => console.error("❌ DB connection error:", err));
 
 const userSchema = new mongoose.Schema({
   fname: String,
@@ -25,52 +22,51 @@ const userSchema = new mongoose.Schema({
   password: String,
 });
 
-const User = new mongoose.model("User", userSchema);
+const User = mongoose.model("User", userSchema);
 
-//Routes
-app.post("/login", (req, res) => {
+// Routes
+
+// 🔹 Login Route
+app.post("/login", async (req, res) => {
   const { email, password } = req.body;
-  //check email
-  User.findOne({ email: email }, (err, user) => {
+
+  try {
+    const user = await User.findOne({ email: email });
+
     if (user) {
-      //check password
       if (password === user.password) {
-        res.send({ message: "Login successfully", user: user });
+        res.send({ message: "Login successful", user: user });
       } else {
-        res.send({ message: "Password and confirm password didn't match" });
+        res.send({ message: "Password is incorrect" });
       }
     } else {
-      res.send({ message: "Please login to proceed" });
+      res.send({ message: "User not found, please sign up first" });
     }
-  });
+  } catch (err) {
+    res.status(500).send({ message: "Server error", error: err });
+  }
 });
 
-app.post("/signup", (req, res) => {
+// 🔹 Signup Route
+app.post("/signup", async (req, res) => {
   const { fname, lname, email, password } = req.body;
-  //check email
-  User.findOne({ email: email }, (err, user) => {
-    if (user) {
-      res.send({ message: "User is already registerd" });
+
+  try {
+    const existingUser = await User.findOne({ email: email });
+
+    if (existingUser) {
+      res.send({ message: "User is already registered" });
     } else {
-      const user = new User({
-        fname,
-        lname,
-        email,
-        password,
-      });
-      user.save((err) => {
-        if (err) {
-          res.send(err);
-        } else {
-          res.send({ message: "Account has been created!! Please Login" });
-        }
-      });
+      const user = new User({ fname, lname, email, password });
+      await user.save();
+      res.send({ message: "Account has been created! Please login" });
     }
-  });
-  // res.send("register");
-  //   console.log(req.body);
+  } catch (err) {
+    res.status(500).send({ message: "Server error", error: err });
+  }
 });
 
+// Server
 app.listen(8000, () => {
-  console.log("Server starting at 8000");
+  console.log("🚀 Server started at http://localhost:8000");
 });
